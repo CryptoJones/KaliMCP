@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "kalimcp"
-version = "1.0.1"
+version = "1.0.2"
 description = "MCP server exposing Kali Linux security tools to an AI agent. Audit log on every invocation."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -27,7 +27,7 @@ classifiers = [
   "Topic :: System :: Networking :: Monitoring",
 ]
 dependencies = [
-  "mcp>=2.0.0,<3.0",
+  "mcp>=2.2.0,<3.0",
 ]
 
 [project.urls]
