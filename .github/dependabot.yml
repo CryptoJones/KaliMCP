@@ -1,8 +1,8 @@
 # Dependabot — keeps Python deps and the SHA-pinned GitHub Actions current.
-# KaliMCP uses pip (PEP 621 optional-deps), so the Python ecosystem is "pip".
+# The Python ecosystem is "uv", not "pip": only "uv" maintains uv.lock (#95).
 version: 2
 updates:
-  - package-ecosystem: "pip"
+  - package-ecosystem: "uv"
     directory: "/"
     schedule:
       interval: "weekly"

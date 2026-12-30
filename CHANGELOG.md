@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.2] — 2026-12-30
+
+### Fixed
+- **`zap_baseline` only returns alerts from its own run (#94).** ZAP now writes
+  to a per-run file that is moved to `report_path` once parsed. Previously a
+  failed or timed-out scan could return an earlier report's alerts as the
+  current target's, and concurrent scans could read each other's. When a run
+  produces no report, `parsed.report_path` is now `""` and any earlier report
+  is left untouched.
+
+### Security
+- **Cleared the 74 open Dependabot alerts against `uv.lock` (#95)** by upgrading
+  the flagged packages, and raised the runtime floor to `mcp>=2.2.0`, the first
+  release with the MCP SDK advisories fixed.
+- Dependabot now uses the `uv` ecosystem so `uv.lock` stays maintained; the
+  previous `pip` setting never updated it.
+
 ## [1.0.1] — 2026-12-30
 
 ### Security

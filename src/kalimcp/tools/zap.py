@@ -23,6 +23,7 @@ read on the KaliMCP host.
 from __future__ import annotations
 
 import json
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -115,7 +116,8 @@ async def baseline_scan(
     Returns the structured ``kalimcp.run.run`` result dict augmented
     with ``parsed``: ``{alerts: [{name, risk, confidence, url}],
     alert_count, report_path}``. Empty skeleton if the report file is
-    missing or unparseable.
+    missing or unparseable; ``report_path`` is ``""`` when this run
+    produced no report at all.
     """
     empty = _empty_parsed(report_path)
     bad = run.validate_arg(target, "target", parsed=empty) or run.validate_arg(
@@ -128,16 +130,29 @@ async def baseline_scan(
         report = _resolve_report_path(report_path)
         REPORTS_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
         report.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if report.is_dir():
+            raise ValueError(f"report_path is a directory: {report_path!r}")
     except ValueError as exc:
         return run.error_result(str(exc), parsed=empty)
     except (OSError, RuntimeError) as exc:  # RuntimeError: symlink loop (<3.13)
         return run.error_result(f"report_path not usable: {exc}", parsed=empty)
-    out = str(report)
+
+    # ZAP writes to a per-run file, so a failed run can't be mistaken for an
+    # earlier report at the same path and concurrent scans can't read each
+    # other's. The name keeps its suffix: ZAP picks the format from it.
+    pending = report.with_name(f".{uuid.uuid4().hex}.{report.name}")
 
     # Version-sensitive CLI: this is the assumed-stable quick-scan form.
-    argv = ["zaproxy", "-cmd", "-quickurl", target, "-quickout", out, "-quickprogress"]
-    result = await run.run(argv, timeout=timeout_seconds)
-
-    # Alerts are written to the report FILE, not stdout — parse it after.
-    result["parsed"] = _parse_report(out)
+    argv = ["zaproxy", "-cmd", "-quickurl", target, "-quickout", str(pending), "-quickprogress"]
+    try:
+        result = await run.run(argv, timeout=timeout_seconds)
+        # Alerts are written to the report FILE, not stdout — parse it after.
+        if pending.is_file():
+            parsed = _parse_report(str(pending))
+            pending.replace(report)
+            result["parsed"] = {**parsed, "report_path": str(report)}
+        else:
+            result["parsed"] = _empty_parsed("")
+    finally:
+        pending.unlink(missing_ok=True)
     return result

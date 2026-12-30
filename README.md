@@ -358,6 +358,7 @@ deliberately left out:
 | (gap-coverage) | recon baseline (nuclei, subfinder/httpx/dnsx, wpscan, gowitness); AD analysis (BloodHound collect, Certipy, Responder/mitm6/ntlmrelayx capture); traversal (SOCKS pivot, scp put/get, linpeas runner); exploitation (Metasploit module delivery); cloud audit (ScoutSuite/Prowler/kube-hunter); RE (gdb/radare2); correlation + client/HTML reports | shipped |
 | **v1.0** | **first stable release** — reverse-tunnel pivots (Chisel + Ligolo-ng); at-rest hardening (owner-only creds/findings/loot, engagement dirs `0700`) + audit-redaction fidelity; everything since v0.9 consolidated to a 1.0 baseline | shipped |
 | **v1.0.1** | security fix — `zap_baseline` `report_path` confined to `~/.kalimcp/reports` (#92); MCP `2026-07-28` via the `mcp` 2.x SDK | shipped |
+| **v1.0.2** | `zap_baseline` returns only its own run's alerts (#94); dependency security upgrades, `mcp>=2.2.0` (#95) | shipped |
 
 See [CHANGELOG.md](CHANGELOG.md) for the per-release detail.
 

@@ -10,6 +10,8 @@ _Nothing open._
 
 ## Done
 
+- [x] `zap_baseline` can return a previous scan's alerts for the current target ([#94](https://github.com/CryptoJones/KaliMCP/issues/94)) · `bug`
+- [x] Clear stale `uv.lock` Dependabot alerts and keep the lock maintained ([#95](https://github.com/CryptoJones/KaliMCP/issues/95)) · `security`
 - [x] Path traversal / arbitrary file read via `zap_baseline` `report_path` ([#92](https://github.com/CryptoJones/KaliMCP/issues/92)) · `security`
 - [x] `redact_argv` redacts empty/degenerate flag values — forensic-fidelity bug ([#52](https://github.com/CryptoJones/KaliMCP/issues/52)) · `security`
 - [x] Credential material protected inconsistently at rest: create-then-chmod TOCTOU + unprotected `findings.jsonl` ([#53](https://github.com/CryptoJones/KaliMCP/issues/53)) · `security`
