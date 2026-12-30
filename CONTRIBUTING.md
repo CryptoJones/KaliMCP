@@ -56,7 +56,7 @@ Each wrapped CLI is one module under `src/kalimcp/tools/`. The pattern
    so the agent gets structured data (operators still read raw stdout).
 4. If the command line carries a secret (password, hash, cred file),
    pass `secret_flags={"-p", "--password", …}` to `@active_tool` so the
-   audit log redacts the value to `sha256:<8hex>`.
+   audit log redacts the value to `hmac:<8hex>`.
 5. Register it in `src/kalimcp/server.py` as a thin `@mcp.tool()` that
    delegates to your wrapper.
 6. Add an argv-contract test in `tests/test_tools.py` and a registration

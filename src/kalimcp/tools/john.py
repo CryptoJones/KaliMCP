@@ -54,13 +54,13 @@ def _parse_show(text: str) -> dict[str, Any]:
             try:
                 parsed["total_hashes"] = int(m.group("cracked"))
             except (TypeError, ValueError):
-                pass
+                pass  # unparseable count: keep the default
             left = m.group("left")
             if left is not None:
                 try:
                     parsed["remaining"] = int(left)
                 except (TypeError, ValueError):
-                    pass
+                    pass  # unparseable count: keep the default
             continue
         if ":" in s:
             user, _, rest = s.partition(":")

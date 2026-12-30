@@ -71,11 +71,13 @@ write those literals to `/var/log/kalimcp.log` or back to the client.
 
 **Mitigations:**
 
-- `audit.redact_argv` rewrites secret material to `sha256:<8hex>` in
+- `audit.redact_argv` rewrites secret material to `hmac:<8hex>` in
   three shapes — `-flag value`, `--flag=value`, and **by value** (any
   known secret kwarg found anywhere in a token, e.g. fused into an
   impacket `user:pass@host`). This is *fail-closed*: a wrapper that
   forgets to declare `secret_flags` still can't leak a known secret.
+  Tokens are keyed with a per-install `0600` key, so the log alone can't
+  be matched against a wordlist (#101). Pre-v1.1.0 lines are unkeyed.
 - `audit.redact_text` extends the same by-value redaction to the
   `tool_exception` message — the second sink, which can quote argv.
 - `process_list` exposes only a process's binary and arg *count*, never

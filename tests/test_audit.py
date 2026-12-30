@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -107,7 +108,7 @@ def test_redact_space_separated_flag_value():
     """The classic `-p value` shape is hashed (and the flag kept)."""
     out = audit.redact_argv(["hydra", "-p", "hunter2", "host"], {"-p"})
     assert out[1] == "-p"
-    assert out[2].startswith("sha256:")
+    assert out[2].startswith("hmac:")
     assert "hunter2" not in out
 
 
@@ -116,7 +117,7 @@ def test_redact_fused_flag_equals_value():
     out = audit.redact_argv(
         ["john", "--wordlist=/loot/creds.txt", "hashes"], {"--wordlist", "-w"}
     )
-    assert out[1].startswith("--wordlist=sha256:")
+    assert out[1].startswith("--wordlist=hmac:")
     assert "/loot/creds.txt" not in " ".join(out)
 
 
@@ -132,7 +133,7 @@ def test_redact_by_value_embedded_in_positional():
     assert "hunter2" not in joined
     # Surrounding structure is preserved so the log still shows shape.
     assert "admin:" in out[1] and "@dc.corp.local" in out[1]
-    assert "sha256:" in out[1]
+    assert "hmac:" in out[1]
 
 
 def test_redact_by_value_skips_too_short_secret():
@@ -153,7 +154,7 @@ def test_redact_fused_empty_value_not_hashed():
     that a blank value was passed (#52)."""
     out = audit.redact_argv(["tool", "--password="], {"--password"})
     assert out == ["tool", "--password="]
-    assert "sha256:" not in " ".join(out)
+    assert "hmac:" not in " ".join(out)
 
 
 def test_redact_space_separated_empty_value_not_hashed():
@@ -169,9 +170,9 @@ def test_redact_short_flag_value_still_hashed():
     path can't touch. Only the *empty* value is exempt (#52)."""
     spaced = audit.redact_argv(["tool", "-p", "ab", "host"], {"-p"})
     assert spaced[2] != "ab"
-    assert spaced[2].startswith("sha256:")
+    assert spaced[2].startswith("hmac:")
     fused = audit.redact_argv(["tool", "--pw=ab"], {"--pw"})
-    assert fused[1].startswith("--pw=sha256:")
+    assert fused[1].startswith("--pw=hmac:")
 
 
 # ---------- redact_text (#15: the exception/error string sink) ----------
@@ -180,7 +181,7 @@ def test_redact_short_flag_value_still_hashed():
 def test_redact_text_replaces_secret_substring():
     out = audit.redact_text("connect failed: user:hunter2@dc", ["hunter2"])
     assert "hunter2" not in out
-    assert "sha256:" in out
+    assert "hmac:" in out
     assert "user:" in out and "@dc" in out  # surrounding text preserved
 
 
@@ -213,3 +214,52 @@ def test_writable_probe_does_not_create_loose_file(tmp_path):
     audit.configure(path=target)  # probes via _writable, creating the file
     assert target.exists()
     assert target.stat().st_mode & 0o777 == 0o600
+
+
+# ---------- keyed redaction tokens (#101) ----------
+
+
+def test_token_is_not_the_plain_digest():
+    digest = hashlib.sha256(b"hunter2").hexdigest()[:8]
+    assert digest not in audit.redaction_token("hunter2")
+
+
+def test_key_is_owner_only_and_stable_across_restarts(isolated_redaction_key, monkeypatch):
+    first = audit.redaction_token("hunter2")
+    assert isolated_redaction_key.stat().st_mode & 0o777 == 0o600
+    assert [p.name for p in isolated_redaction_key.parent.iterdir()] == ["redaction.key"]
+    monkeypatch.setattr(audit, "_redaction_key", None)  # new process
+    assert audit.redaction_token("hunter2") == first
+
+
+def test_different_installs_produce_different_tokens(isolated_redaction_key, monkeypatch):
+    first = audit.redaction_token("hunter2")
+    isolated_redaction_key.unlink()
+    monkeypatch.setattr(audit, "_redaction_key", None)
+    assert audit.redaction_token("hunter2") != first
+
+
+def test_key_created_by_another_server_wins(isolated_redaction_key, monkeypatch):
+    other = b"k" * 32
+
+    def lose_race(_src, dst):
+        Path(dst).write_bytes(other)
+        raise FileExistsError
+
+    monkeypatch.setattr(audit.os, "link", lose_race)
+    assert audit._load_or_create_key(isolated_redaction_key) == other
+
+
+@pytest.mark.parametrize("content", [b"", b"short"])
+def test_unusable_key_still_redacts(isolated_redaction_key, capsys, content):
+    isolated_redaction_key.parent.mkdir()
+    isolated_redaction_key.write_bytes(content)
+    assert audit.redact_text("pw=hunter2", ["hunter2"]).startswith("pw=hmac:")
+    assert "can't be verified later" in capsys.readouterr().err
+    assert isolated_redaction_key.read_bytes() == content  # never overwritten
+
+
+def test_lookup_command_prints_matching_token(monkeypatch, capsys):
+    monkeypatch.setattr("getpass.getpass", lambda _prompt: "hunter2")
+    assert audit.main() == 0
+    assert capsys.readouterr().out.strip() == audit.redaction_token("hunter2")

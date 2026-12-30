@@ -106,9 +106,9 @@ async def test_wpscan_redacts_api_token_in_audit_log(tmp_path, monkeypatch):
     argv = invoke[-1]["argv"]
     assert "SUPERSECRETTOKEN" not in argv
     assert invoke[-1]["secrets_redacted"] is True
-    redacted = [t for t in argv if t.startswith("sha256:")]
+    redacted = [t for t in argv if t.startswith("hmac:")]
     assert len(redacted) == 1
-    assert len(redacted[0]) == len("sha256:") + 8
+    assert len(redacted[0]) == len("hmac:") + 8
 
 
 @pytest.mark.asyncio

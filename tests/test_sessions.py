@@ -327,3 +327,11 @@ def test_system_network_info_shape():
     info = sessions.system_network_info()
     assert "addresses" in info
     assert "recommended_lhost" in info
+
+
+def test_send_to_dead_process_does_not_raise():
+    """The pipe is unbuffered, so write() is what raises (#102)."""
+    proc = sessions._PersistentProc(["true"])
+    proc._proc.wait(timeout=5)
+    proc.send(b"id\n")
+    assert proc.alive() is False

@@ -162,6 +162,6 @@ async def test_run_module_password_redacted_in_audit_log(tmp_path, monkeypatch):
         assert invoke["secrets_redacted"] is True
         logged = json.dumps(invoke["argv"])
         assert "hunter2" not in logged
-        assert "sha256:" in logged
+        assert "hmac:" in logged
     finally:
         audit.reset_for_test()

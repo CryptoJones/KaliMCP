@@ -153,4 +153,4 @@ async def test_collect_password_redacted_in_logged_argv():
     logged = captured["argv"]
     assert "hunter2" not in logged
     assert captured["secrets_redacted"] is True
-    assert any(tok.startswith("sha256:") for tok in logged)
+    assert any(tok.startswith("hmac:") for tok in logged)

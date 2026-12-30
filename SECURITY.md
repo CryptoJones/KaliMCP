@@ -15,7 +15,7 @@ their own lab, or bug-bounty programs whose scope covers the target.
 The accountability mechanism is the audit log: every invocation
 appends one JSON line (tool, target, argv, exit code, elapsed time) to
 `/var/log/kalimcp.log` (or `~/.kalimcp/kalimcp.log`). Credential
-literals in argv are redacted to `sha256:<8hex>`. An active engagement
+literals in argv are redacted to `hmac:<8hex>`. An active engagement
 with a declared `scope` emits a non-blocking `out_of_scope` warning for
 off-scope targets. None of this is a substitute for authorization — it
 is a record that you had it.

@@ -294,7 +294,7 @@ async def traceroute_path(
 
 # ---------- credential operations ----------
 # These tools take password / hash literals on the command line.
-# The audit log redacts secret-bearing argv values to sha256:<hex>
+# The audit log redacts secret-bearing argv values to hmac:<hex>
 # so the literal never lands on disk; the active_tool decorator
 # enforces that via its `secret_flags=` parameter.
 

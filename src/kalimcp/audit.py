@@ -19,11 +19,13 @@ output should redirect tool stdout themselves.
 
 from __future__ import annotations
 
-import hashlib
+import hmac
 import json
 import os
+import secrets
 import sys
 import time
+import uuid
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -31,10 +33,11 @@ from typing import Any
 
 DEFAULT_LOG_PATH = Path("/var/log/kalimcp.log")
 FALLBACK_LOG_PATH = Path.home() / ".kalimcp" / "kalimcp.log"
+REDACTION_KEY_PATH = Path.home() / ".kalimcp" / "redaction.key"
 
 _resolved_path: Path | None = None
 _disabled: bool = False
-_warned: bool = False
+_redaction_key: bytes | None = None
 
 # The audit log holds recon metadata and credential-flag usage — more
 # sensitive than the engagement loot store, which is already 0600. Open
@@ -61,7 +64,7 @@ def _tighten_mode(path: Path) -> None:
         if path.exists():
             path.chmod(_LOG_MODE)
     except OSError:
-        pass
+        pass  # not our file to chmod; logging still works
 
 
 def _writable(path: Path) -> bool:
@@ -76,10 +79,9 @@ def _writable(path: Path) -> bool:
 
 def configure(path: str | os.PathLike | None = None, disabled: bool = False) -> Path | None:
     """Resolve the effective log path, or disable logging."""
-    global _resolved_path, _disabled, _warned
+    global _resolved_path, _disabled
     _resolved_path = None
     _disabled = False
-    _warned = False
 
     if disabled or os.environ.get("KALIMCP_NO_LOG"):
         _disabled = True
@@ -107,14 +109,12 @@ def configure(path: str | os.PathLike | None = None, disabled: bool = False) -> 
     if _writable(FALLBACK_LOG_PATH):
         _resolved_path = FALLBACK_LOG_PATH
         _tighten_mode(FALLBACK_LOG_PATH)
-        if not _warned:
-            print(
-                f"kalimcp: {DEFAULT_LOG_PATH} not writable; logging to "
-                f"{FALLBACK_LOG_PATH} (`sudo touch {DEFAULT_LOG_PATH} && "
-                f"sudo chown $USER {DEFAULT_LOG_PATH}` to use the system path).",
-                file=sys.stderr,
-            )
-            _warned = True
+        print(
+            f"kalimcp: {DEFAULT_LOG_PATH} not writable; logging to "
+            f"{FALLBACK_LOG_PATH} (`sudo touch {DEFAULT_LOG_PATH} && "
+            f"sudo chown $USER {DEFAULT_LOG_PATH}` to use the system path).",
+            file=sys.stderr,
+        )
         return FALLBACK_LOG_PATH
 
     _disabled = True
@@ -174,10 +174,64 @@ def time_block():
 _MIN_REDACTABLE_VALUE = 3
 
 
-def _hash8(value: str) -> str:
-    """``sha256:<8hex>`` digest of ``value`` — the redaction token."""
-    digest = hashlib.sha256(value.encode("utf-8", errors="replace")).hexdigest()[:8]
-    return f"sha256:{digest}"
+_KEY_BYTES = 32
+
+
+def _load_or_create_key(path: Path) -> bytes:
+    """Read the redaction key, creating it owner-only on first use.
+
+    The key is written to a private temp file and linked into place, so
+    servers starting together agree on one key and never read a partial one.
+    """
+    try:
+        key = path.read_bytes()
+    except FileNotFoundError:
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}")
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, _LOG_MODE)
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(secrets.token_bytes(_KEY_BYTES))
+            try:
+                os.link(tmp, path)
+            except FileExistsError:
+                pass  # another server created it first; use theirs
+        finally:
+            tmp.unlink(missing_ok=True)
+        key = path.read_bytes()
+    if len(key) != _KEY_BYTES:
+        raise ValueError(f"{path} is not a {_KEY_BYTES}-byte key")
+    return key
+
+
+def _get_redaction_key() -> bytes:
+    """The per-install key, or a throwaway one if it can't be stored.
+
+    Never raises: redaction must still happen. With a throwaway key the
+    tokens only match within this process and can't be verified later.
+    """
+    global _redaction_key
+    if _redaction_key is None:
+        try:
+            _redaction_key = _load_or_create_key(REDACTION_KEY_PATH)
+        except (OSError, ValueError) as exc:
+            print(
+                f"kalimcp: redaction key unavailable ({exc}); audit-log tokens "
+                "from this run can't be verified later.",
+                file=sys.stderr,
+            )
+            _redaction_key = secrets.token_bytes(_KEY_BYTES)
+    return _redaction_key
+
+
+def redaction_token(value: str) -> str:
+    """``hmac:<8hex>`` — the keyed token that stands in for ``value``.
+
+    Keyed so that a leaked log can't be matched against a wordlist (#101):
+    an unsalted digest of a weak password is as good as the password.
+    """
+    data = value.encode("utf-8", errors="replace")
+    return f"hmac:{hmac.new(_get_redaction_key(), data, 'sha256').hexdigest()[:8]}"
 
 
 def _redact_flag_value(value: str) -> str:
@@ -190,15 +244,15 @@ def _redact_flag_value(value: str) -> str:
     char secret following a flag is worth hashing here (the comment on
     that constant promises exactly this safety net). The lone value not
     worth hashing is the empty string: ``--password=`` (or ``-p ''``)
-    carries no secret, and ``_hash8("")`` would only stamp the well-known
-    empty-string digest into the log — fabricating a "secret" that never
+    carries no secret, and ``redaction_token("")`` would only stamp a
+    meaningless token into the log — fabricating a "secret" that never
     existed and erasing the signal that a *blank* value was passed (#52).
     """
-    return _hash8(value) if value else value
+    return redaction_token(value) if value else value
 
 
 def redact_text(text: str, secret_values: Iterable[str] | None) -> str:
-    """Replace every secret-value substring in ``text`` with ``sha256:<8hex>``.
+    """Replace every secret-value substring in ``text`` with ``hmac:<8hex>``.
 
     The by-value sibling of :func:`redact_argv`, for the *string* sinks
     that also reach the client or the log: a ``tool_exception`` message
@@ -215,7 +269,7 @@ def redact_text(text: str, secret_values: Iterable[str] | None) -> str:
         reverse=True,
     )
     for v in values:
-        text = text.replace(v, _hash8(v))
+        text = text.replace(v, redaction_token(v))
     return text
 
 
@@ -225,7 +279,7 @@ def redact_argv(
     secret_values: Iterable[str] | None = None,
 ) -> list[str]:
     """Return a copy of ``argv`` with secret material replaced by
-    ``sha256:<8hex>``.
+    ``hmac:<8hex>``.
 
     Credential tools (hydra, medusa, netexec, impacket, ...) pass
     passwords or cred-bearing file paths on the command line. Logging
@@ -246,10 +300,10 @@ def redact_argv(
        secret even when a wrapper forgot to declare the right flag,
        and even when the secret never rides behind a flag at all.
 
-    The replacement is the first 8 hex chars of the SHA-256 hash of
-    the value, prefixed with ``sha256:``. That lets an operator who
-    has the suspected plaintext verify a match, without exposing
-    anything if the audit log leaks.
+    The replacement is :func:`redaction_token`. An operator with the
+    suspected plaintext can verify a match by running
+    ``python -m kalimcp.audit`` on this host; someone holding only the
+    log can't, because the token is keyed.
 
     No-op (returns ``argv`` unchanged) when both ``secret_flags`` and
     ``secret_values`` are falsy.
@@ -268,7 +322,7 @@ def redact_argv(
     def by_value(tok: str) -> str:
         for v in values:
             if v in tok:
-                tok = tok.replace(v, _hash8(v))
+                tok = tok.replace(v, redaction_token(v))
         return tok
 
     out: list[str] = []
@@ -291,7 +345,19 @@ def redact_argv(
 
 
 def reset_for_test() -> None:
-    global _resolved_path, _disabled, _warned
+    global _resolved_path, _disabled
     _resolved_path = None
     _disabled = False
-    _warned = False
+
+
+def main() -> int:
+    """Print the token for a secret, to match against the audit log."""
+    import getpass
+
+    value = getpass.getpass("Secret to look up (not echoed): ")
+    print(redaction_token(value))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

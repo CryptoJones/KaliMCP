@@ -189,7 +189,7 @@ async def test_request_parsed_not_ok_when_no_pfx():
 
 @pytest.mark.asyncio
 async def test_find_audit_log_redacts_password(tmp_path, monkeypatch):
-    """The `-p <password>` value must be sha256:<hex> in the audit argv,
+    """The `-p <password>` value must be hmac:<hex> in the audit argv,
     never the cleartext literal (active_tool secret_flags path)."""
     from kalimcp import audit, run
 
@@ -212,7 +212,7 @@ async def test_find_audit_log_redacts_password(tmp_path, monkeypatch):
     # The flag stays visible; the secret is hashed out.
     assert "-p" in argv
     assert "hunter2" not in argv
-    assert any(tok.startswith("sha256:") for tok in argv)
+    assert any(tok.startswith("hmac:") for tok in argv)
     assert logged["secrets_redacted"] is True
 
 

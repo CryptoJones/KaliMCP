@@ -50,7 +50,7 @@ in the `@active_tool` decorator, not in each wrapper.
   `ToolNotInstalled`.
 - `src/kalimcp/audit.py` — JSONL audit log. Strict side channel: it
   never raises and never affects tool execution. `redact_argv` rewrites
-  secret-flag values to `sha256:<8hex>`. `KALIMCP_NO_LOG=1` disables it.
+  secret-flag values to `hmac:<8hex>`. `KALIMCP_NO_LOG=1` disables it.
 - `src/kalimcp/engagement.py` — per-engagement working memory under
   `~/.kalimcp/engagements/<name>/` (findings/creds/loot/notes + scope
   matching). Pure filesystem I/O; best-effort (write failures return

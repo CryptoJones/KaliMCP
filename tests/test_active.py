@@ -135,7 +135,7 @@ async def test_exception_message_redacts_secret_kwarg(tmp_path, monkeypatch):
 
     assert result["ok"] is False
     assert "hunter2" not in result["message"]
-    assert "sha256:" in result["message"]
+    assert "hmac:" in result["message"]
 
     raw = log_path.read_text(encoding="utf-8")
     assert "hunter2" not in raw
@@ -174,7 +174,7 @@ async def test_audit_log_includes_argv_on_invoke(tmp_path, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_audit_log_redacts_secret_flag_values(tmp_path, monkeypatch):
-    """Values following secret-bearing flags should be sha256:<hex> in the audit log."""
+    """Values following secret-bearing flags should be hmac:<hex> in the audit log."""
     from kalimcp import audit
 
     log_path = tmp_path / "audit.log"
@@ -204,11 +204,11 @@ async def test_audit_log_redacts_secret_flag_values(tmp_path, monkeypatch):
     # Both password literals are replaced.
     assert "hunter2" not in argv
     assert "s3cret!" not in argv
-    # Replacement format: sha256:<8hex>.
-    redacted = [t for t in argv if t.startswith("sha256:")]
+    # Replacement format: hmac:<8hex>.
+    redacted = [t for t in argv if t.startswith("hmac:")]
     assert len(redacted) == 2
     for r in redacted:
-        assert len(r) == len("sha256:") + 8
+        assert len(r) == len("hmac:") + 8
 
 
 async def test_snmp_enum_redacts_community_string(tmp_path, monkeypatch):
@@ -234,7 +234,7 @@ async def test_snmp_enum_redacts_community_string(tmp_path, monkeypatch):
     argv = invoke[-1]["argv"]
     assert "-c" in argv  # the flag stays visible
     assert "s3cr3t-community" not in argv  # but its value is redacted
-    assert any(t.startswith("sha256:") for t in argv)
+    assert any(t.startswith("hmac:") for t in argv)
     assert invoke[-1]["secrets_redacted"] is True
 
 
@@ -290,7 +290,7 @@ async def test_audit_log_redacts_fused_flag_equals_value(tmp_path, monkeypatch):
     invoke = [json.loads(line) for line in lines if json.loads(line).get("event") == "tool_invoke"]
     argv = invoke[-1]["argv"]
     assert "/loot/creds.txt" not in " ".join(argv)
-    assert any(t.startswith("--wordlist=sha256:") for t in argv)
+    assert any(t.startswith("--wordlist=hmac:") for t in argv)
     assert invoke[-1]["secrets_redacted"] is True
 
 

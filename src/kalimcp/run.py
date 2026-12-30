@@ -76,12 +76,12 @@ def _kill_group(proc: asyncio.subprocess.Process) -> None:
     try:
         os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
     except ProcessLookupError:
-        pass
+        pass  # exited between the check and the kill
     except OSError:
         try:
             proc.kill()
         except ProcessLookupError:
-            pass
+            pass  # exited between the check and the kill
 
 
 async def run(
@@ -167,12 +167,12 @@ async def run(
                 proc.stdin.write(stdin)
                 await proc.stdin.drain()
             except (BrokenPipeError, ConnectionResetError):
-                pass
+                pass  # tool exited without reading all of its stdin
             finally:
                 try:
                     proc.stdin.close()
                 except Exception:
-                    pass
+                    pass  # already closed or broken; nothing left to flush
 
         drain_tasks = [
             asyncio.ensure_future(_drain(proc.stdout, stdout_buf)),
