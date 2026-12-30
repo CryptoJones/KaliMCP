@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] — 2026-12-30
+
+### Security
+- **`zap_baseline` confines `report_path` to `~/.kalimcp/reports` (#92).** The
+  path was passed unchecked to ZAP's `-quickout` and then opened by the server,
+  so an MCP client could overwrite, or read back alerts from, any file the
+  server process could access. Paths are now canonicalised (symlinks and `..`
+  included) and rejected before ZAP launches if they fall outside that
+  directory. **Behaviour change:** the default report moves from
+  `/tmp/kalimcp_zap_report.json` to `~/.kalimcp/reports/kalimcp_zap_report.json`,
+  and absolute paths elsewhere (e.g. `/tmp/r.json`) now return an error.
+  Thank you to TianYu (@TianYu-0829) for finding and reporting this.
+
 ### Changed
 - **Adopt MCP revision `2026-07-28` (the stateless revision) via the `mcp` 2.x
   SDK** (`mcp>=1.0.0` → `mcp>=2.0.0,<3.0`). `FastMCP` → `MCPServer`; the tool

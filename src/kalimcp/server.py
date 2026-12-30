@@ -1450,8 +1450,10 @@ async def zap_baseline(target: str, report_path: str = "", timeout_seconds: int 
     """Run an OWASP ZAP headless baseline/quick scan against a web target.
 
     Spiders `target`, runs ZAP's passive + light active scan, writes a JSON
-    report (default /tmp/kalimcp_zap_report.json), and returns parsed alerts
-    [{name, risk, confidence, url}]. Active scan — audit-logged."""
+    report, and returns parsed alerts [{name, risk, confidence, url}].
+    `report_path` is a filename or relative path under ~/.kalimcp/reports
+    (default kalimcp_zap_report.json); paths outside it are rejected.
+    Active scan — audit-logged."""
     return await zap.baseline_scan(
         target=target, report_path=report_path, timeout_seconds=timeout_seconds,
     )
