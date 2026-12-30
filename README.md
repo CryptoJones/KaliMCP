@@ -48,7 +48,7 @@ Credential tools (`hydra_crack`, `medusa_crack`, `netexec_spray`,
 `john_crack`, `hashcat_crack`) take password / hash / wordlist
 values on the command line. Those values are redacted in the
 audit log — the flag stays, but the value is rewritten to
-`sha256:<8hex>` so the literal never lands in the log file.
+`hmac:<8hex>` so the literal never lands in the log file.
 
 Tool output is treated as **untrusted, attacker-controlled data**:
 a scanned host's banners, page titles and headers can carry a
@@ -308,6 +308,13 @@ sudo touch /var/log/kalimcp.log
 sudo chown $(id -un):$(id -gn) /var/log/kalimcp.log
 ```
 
+Redacted secrets appear as `hmac:<8hex>`, keyed with
+`~/.kalimcp/redaction.key` (created `0600` on first use) so a leaked log
+can't be matched against a wordlist. To check whether a known secret is the
+one in a log line, run `python -m kalimcp.audit` on the same host and compare.
+Keep the key out of anywhere you ship the log. Lines written before v1.1.0
+use the older unkeyed `sha256:<8hex>` form.
+
 The audit log is a strict side channel. Errors writing it never
 affect tool execution. `KALIMCP_NO_LOG=1` disables it entirely
 (for tests).
@@ -359,6 +366,7 @@ deliberately left out:
 | **v1.0** | **first stable release** — reverse-tunnel pivots (Chisel + Ligolo-ng); at-rest hardening (owner-only creds/findings/loot, engagement dirs `0700`) + audit-redaction fidelity; everything since v0.9 consolidated to a 1.0 baseline | shipped |
 | **v1.0.1** | security fix — `zap_baseline` `report_path` confined to `~/.kalimcp/reports` (#92); MCP `2026-07-28` via the `mcp` 2.x SDK | shipped |
 | **v1.0.2** | `zap_baseline` returns only its own run's alerts (#94); dependency security upgrades, `mcp>=2.2.0` (#95) | shipped |
+| **v1.1.0** | keyed audit-log redaction tokens + `python -m kalimcp.audit` lookup (#101); dead reverse-shell/pivot handling (#102) | shipped |
 
 See [CHANGELOG.md](CHANGELOG.md) for the per-release detail.
 

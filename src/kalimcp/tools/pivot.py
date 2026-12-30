@@ -96,15 +96,15 @@ class _PersistentProc:
                     if len(self._buf) < run.MAX_OUTPUT_BYTES:
                         self._buf += chunk
         except (ValueError, OSError):
-            pass
+            pass  # pipe closed by stop(); whatever was buffered is kept
 
     def send(self, data: bytes) -> None:
         if self._proc.stdin is not None:
-            self._proc.stdin.write(data)
             try:
+                self._proc.stdin.write(data)
                 self._proc.stdin.flush()
             except (BrokenPipeError, OSError):
-                pass
+                pass  # process exited; the caller sees alive=False
 
     def read_new(self) -> bytes:
         with self._lock:
@@ -119,7 +119,7 @@ class _PersistentProc:
         try:
             self._proc.terminate()
         except (ProcessLookupError, OSError):
-            pass
+            pass  # already exited
 
 
 # ---------- argv builders ----------

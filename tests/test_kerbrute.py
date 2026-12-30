@@ -208,5 +208,5 @@ async def test_passwordspray_audit_log_redacts_password(tmp_path, monkeypatch):
     logged = invoke[-1]
     argv = logged["argv"]
     assert "Spring2025!" not in " ".join(argv)
-    assert any(tok.startswith("sha256:") for tok in argv)
+    assert any(tok.startswith("hmac:") for tok in argv)
     assert logged["secrets_redacted"] is True

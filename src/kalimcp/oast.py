@@ -141,7 +141,7 @@ async def oast_start(host: str = "127.0.0.1", port: int = 8000) -> dict[str, Any
         return {"ok": False, "error": "listen_failed", "message": str(exc)}
     _active = catcher
     # The secret key is redacted in the audit log.
-    audit.log("oast_start", host=host, port=int(port), key=audit._hash8(catcher.key))
+    audit.log("oast_start", host=host, port=int(port), key=audit.redaction_token(catcher.key))
     return {
         "ok": True, "base_url": catcher.base_url, "host": host, "port": int(port),
         "note": "self-hosted; ensure this host is reachable from the target.",
@@ -169,7 +169,7 @@ def oast_register(vuln_class: str = "generic") -> dict[str, Any]:
             source_tool="oast",
         )
     except Exception:
-        pass
+        pass  # workspace mirror only; the audit line below is the record
     audit.log("oast_register", token=token, vuln_class=cls)
     return {"ok": True, "correlation_token": token, "vuln_class": cls,
             "callback": callback, "payloads": payloads}
@@ -203,7 +203,7 @@ def oast_poll() -> dict[str, Any]:
                 source_tool="oast",
             )
         except Exception:
-            pass
+            pass  # workspace mirror only; the audit line below is the record
         audit.log("oast_hit", token=token, vuln_class=rec["vuln_class"],
                   source_ip=match.get("source_ip", ""))
         hits.append({"token": token, "vuln_class": rec["vuln_class"], "interaction": match})
@@ -230,7 +230,7 @@ async def oast_stop() -> dict[str, Any]:
             server.shutdown()
             server.server_close()
         except Exception:
-            pass
+            pass  # already stopped, or never fully started
     audit.log("oast_stop", confirmed=len(_active.confirmed))
     _active = None
     return {"ok": True, "stopped": True}

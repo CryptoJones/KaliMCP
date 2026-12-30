@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-30
+
+### Security
+- **Audit-log redaction tokens are now keyed (#101).** Secrets were logged as
+  the first 8 hex characters of an unsalted SHA-256, so anyone holding the log
+  could identify weak passwords from a wordlist. Tokens are now `hmac:<8hex>`,
+  keyed with `~/.kalimcp/redaction.key` (created `0600` on first use).
+  **Format change:** log consumers matching `sha256:` must also accept `hmac:`.
+  Existing log lines are not rewritten; protect or rotate older logs.
+
+### Added
+- `python -m kalimcp.audit` prints the token for a secret typed at a hidden
+  prompt, so an operator can still confirm which credential a log line used.
+
+### Fixed
+- `revshell_exec` and `pivot_send` no longer fail with `BrokenPipeError` when
+  the process has died; they return `alive: false` and the remaining output
+  (#102).
+
+### Changed
+- Documented every deliberately ignored exception and removed dead code flagged
+  by CodeQL; updated the pinned GitHub Actions and dev dependencies (#103).
+
 ## [1.0.2] — 2026-12-30
 
 ### Fixed

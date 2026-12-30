@@ -91,7 +91,7 @@ def _tighten_file(path: Path) -> None:
     try:
         path.chmod(_OWNER_ONLY)
     except OSError:
-        pass
+        pass  # not the owner; the 0700 parent dir still protects it
 
 
 def _harden_dir(path: Path) -> None:
@@ -100,7 +100,7 @@ def _harden_dir(path: Path) -> None:
     try:
         path.chmod(_OWNER_ONLY_DIR)
     except OSError:
-        pass
+        pass  # not the owner; files inside are still created 0600
 
 
 # ---------- engagement resolution ----------
@@ -120,7 +120,7 @@ def current_engagement() -> str:
             if value:
                 return value
     except OSError:
-        pass
+        pass  # unreadable state file: fall back to the default engagement
     return DEFAULT_ENGAGEMENT
 
 
@@ -134,7 +134,7 @@ def engagement_dir(name: str | None = None) -> Path:
         (p / "loot").mkdir(exist_ok=True, mode=_OWNER_ONLY_DIR)
         (p / "screenshots").mkdir(exist_ok=True, mode=_OWNER_ONLY_DIR)
     except OSError:
-        pass
+        pass  # best-effort: a later write reports its own failure
     return p
 
 
@@ -506,7 +506,7 @@ def screenshots_dir(name: str | None = None) -> dict[str, Any]:
     try:
         p.mkdir(parents=True, exist_ok=True)
     except OSError:
-        pass
+        pass  # best-effort: the capturing tool reports its own failure
     return {"path": str(p)}
 
 
@@ -596,7 +596,7 @@ def _write_loot_manifest(manifest: dict[str, Any], name: str | None = None) -> N
         )
         _tighten_file(p)
     except OSError:
-        pass
+        pass  # manifest is optional; loot then reads back as unverified
 
 
 def write_loot(blob_name: str, data: bytes | str, *, name: str | None = None) -> dict[str, Any]:

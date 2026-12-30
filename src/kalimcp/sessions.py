@@ -52,7 +52,7 @@ def _session_dir() -> Path:
     try:
         _SESSION_DIR.mkdir(parents=True, exist_ok=True)
     except OSError:
-        pass
+        pass  # best-effort: ssh reports an unusable control path
     return _SESSION_DIR
 
 
@@ -308,15 +308,15 @@ class _PersistentProc:
                     if len(self._buf) < run.MAX_OUTPUT_BYTES:
                         self._buf += chunk
         except (ValueError, OSError):
-            pass
+            pass  # pipe closed by stop(); whatever was buffered is kept
 
     def send(self, data: bytes) -> None:
         if self._proc.stdin is not None:
-            self._proc.stdin.write(data)
             try:
+                self._proc.stdin.write(data)
                 self._proc.stdin.flush()
             except (BrokenPipeError, OSError):
-                pass
+                pass  # process exited; the caller sees alive=False
 
     def read_new(self) -> bytes:
         with self._lock:
@@ -331,7 +331,7 @@ class _PersistentProc:
         try:
             self._proc.terminate()
         except (ProcessLookupError, OSError):
-            pass
+            pass  # already exited
 
 
 def _fire_trigger(argv: list[str]) -> Any:
@@ -416,7 +416,7 @@ async def revshell_stop(session_id: str) -> dict[str, Any]:
         try:
             trigger.terminate()
         except (ProcessLookupError, OSError, AttributeError):
-            pass
+            pass  # trigger already exited
     proc.stop()
     _audit("revshell_stop", session_id=session_id)
     return {"ok": True, "session_id": session_id, "stopped": True}
@@ -492,7 +492,7 @@ def system_network_info() -> dict[str, Any]:
             family = "ipv6" if ":" in ip else "ipv4"
             addrs.append({"address": ip, "family": family})
     except OSError:
-        pass
+        pass  # hostname does not resolve; report no addresses
     # De-dup while preserving order.
     seen = set()
     uniq = []

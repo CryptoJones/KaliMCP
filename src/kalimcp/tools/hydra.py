@@ -89,7 +89,7 @@ def _parse_output(text: str) -> dict[str, Any]:
         try:
             result["tried_combinations"] = int(float(tried_match.group(1)))
         except ValueError:
-            pass
+            pass  # unparseable count: keep the default
 
     # Extract basic statistics
     if "[STATUS] attack finished" in text:

@@ -34,7 +34,7 @@ def _scan_output_dir(out_dir: Path) -> list[str]:
             if p.is_file() and p.suffix.lower() in exts:
                 found.append(str(p))
     except OSError:
-        pass
+        pass  # directory missing: no screenshots to list
     return found
 
 
@@ -73,7 +73,7 @@ async def capture(
     try:
         out_dir.mkdir(parents=True, exist_ok=True)
     except OSError:
-        pass
+        pass  # gowitness reports its own failure if it can't write here
 
     # Modern gowitness (v3+) CLI form. Older releases used
     # ``gowitness single <url>``; we assume v3+ here (ships in current Kali).

@@ -220,3 +220,11 @@ async def test_stop_deregisters():
 def test_stop_unknown_pivot():
     res = pivot.pivot_stop("piv-nope")
     assert res["ok"] is False
+
+
+def test_send_to_dead_process_does_not_raise():
+    """The pipe is unbuffered, so write() is what raises (#102)."""
+    proc = pivot._PersistentProc(["true"])
+    proc._proc.wait(timeout=5)
+    proc.send(b"id\n")
+    assert proc.alive() is False

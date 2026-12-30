@@ -133,7 +133,7 @@ def _apply_finding_rules(
                     rule["category"], host, payload, source_tool=tool_name,
                 )
             except Exception:
-                pass
+                pass  # workspace mirror only; the audit log is the record
 
 
 def _autorecord(tool_name: str, target: str, parsed: dict[str, Any]) -> None:
@@ -165,7 +165,7 @@ def _autorecord(tool_name: str, target: str, parsed: dict[str, Any]) -> None:
                     host, proto, str(user), str(secret), source_tool=tool_name,
                 )
             except Exception:
-                pass
+                pass  # workspace mirror only; the audit log is the record
 
 
 def _mark_untrusted_output(result: dict[str, Any], tool_name: str, target: str) -> None:
@@ -199,7 +199,7 @@ def _mark_untrusted_output(result: dict[str, Any], tool_name: str, target: str) 
                 if saved.get("ok"):
                     result["full_output_loot"] = saved.get("path")
             except Exception:
-                pass
+                pass  # loot copy is optional; the bounded output is still returned
 
 
 def active_tool(
@@ -216,7 +216,7 @@ def active_tool(
     ``secret_flags`` — set of CLI flags whose argv value carries a
     secret (password literal, cred file path), in either the
     ``-flag value`` or ``--flag=value`` shape. Those values are
-    rewritten to ``sha256:<8hex>`` via ``audit.redact_argv`` before
+    rewritten to ``hmac:<8hex>`` via ``audit.redact_argv`` before
     the ``argv`` field is written.
 
     ``secret_kwargs`` — extra keyword-argument names (beyond the
@@ -308,7 +308,7 @@ def active_tool(
                         engagement=engagement.current_engagement(),
                     )
             except Exception:
-                pass
+                pass  # scope check is advisory and must never fail a scan
 
             if _autorecord_enabled():
                 parsed = result.get("parsed") or {}
