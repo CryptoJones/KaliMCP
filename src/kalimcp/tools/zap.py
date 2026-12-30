@@ -13,19 +13,44 @@ and parses that file after the run (best-effort) rather than stdout.
 ``_parse_report`` flattens ZAP's ``site[].alerts[]`` into a flat
 ``alerts`` list; agents consume ``parsed``, operators read raw stdout
 plus the on-disk report.
+
+The report path is both written by ZAP and read back by us, so a
+caller-supplied ``report_path`` is confined to ``REPORTS_DIR`` before
+ZAP launches (#92) — otherwise it is an arbitrary file overwrite *and*
+read on the KaliMCP host.
 """
 
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
-from .. import run
+from .. import engagement, run
 from ._active import active_tool
+
+# The only directory ZAP reports may be written to or read from.
+REPORTS_DIR = engagement.ROOT_DIR / "reports"
+_DEFAULT_REPORT = "kalimcp_zap_report.json"
 
 
 def _empty_parsed(report_path: str) -> dict[str, Any]:
     return {"alerts": [], "alert_count": 0, "report_path": report_path}
+
+
+def _resolve_report_path(report_path: str) -> Path:
+    """Resolve ``report_path`` to a canonical path inside ``REPORTS_DIR``.
+
+    Relative paths are taken from ``REPORTS_DIR``; an absolute path is
+    accepted only if it already lies within it. Symlinks and ``..`` are
+    resolved *before* the containment check, so neither can escape.
+    Raises ``ValueError`` when the path falls outside the directory.
+    """
+    root = REPORTS_DIR.resolve()
+    resolved = (root / (report_path or _DEFAULT_REPORT)).resolve()
+    if resolved == root or not resolved.is_relative_to(root):
+        raise ValueError(f"report_path must name a file inside {root}: {report_path!r}")
+    return resolved
 
 
 def _parse_report(path: str) -> dict[str, Any]:
@@ -81,8 +106,10 @@ async def baseline_scan(
 
     Args:
       target: URL like ``https://example.com/``.
-      report_path: where ZAP writes its JSON report. Defaults to
-        ``/tmp/kalimcp_zap_report.json``.
+      report_path: where ZAP writes its JSON report — a filename or
+        relative path under ``~/.kalimcp/reports`` (default
+        ``kalimcp_zap_report.json``). A path that resolves outside that
+        directory is rejected without running ZAP.
       timeout_seconds: hard wallclock cap (default 900 — ZAP is slow).
 
     Returns the structured ``kalimcp.run.run`` result dict augmented
@@ -90,11 +117,22 @@ async def baseline_scan(
     alert_count, report_path}``. Empty skeleton if the report file is
     missing or unparseable.
     """
-    out = report_path or "/tmp/kalimcp_zap_report.json"
-
-    bad = run.validate_arg(target, "target", parsed=_empty_parsed(out))
+    empty = _empty_parsed(report_path)
+    bad = run.validate_arg(target, "target", parsed=empty) or run.validate_arg(
+        report_path, "report_path", parsed=empty
+    )
     if bad is not None:
         return bad
+
+    try:
+        report = _resolve_report_path(report_path)
+        REPORTS_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+        report.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except ValueError as exc:
+        return run.error_result(str(exc), parsed=empty)
+    except (OSError, RuntimeError) as exc:  # RuntimeError: symlink loop (<3.13)
+        return run.error_result(f"report_path not usable: {exc}", parsed=empty)
+    out = str(report)
 
     # Version-sensitive CLI: this is the assumed-stable quick-scan form.
     argv = ["zaproxy", "-cmd", "-quickurl", target, "-quickout", out, "-quickprogress"]

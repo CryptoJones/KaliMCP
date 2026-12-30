@@ -17,6 +17,13 @@ import pytest
 from kalimcp.tools import zap
 
 
+@pytest.fixture(autouse=True)
+def reports_dir(tmp_path, monkeypatch):
+    root = tmp_path.resolve() / "reports"
+    monkeypatch.setattr(zap, "REPORTS_DIR", root)
+    return root
+
+
 def _fake_result(stdout: str = "ok") -> dict:
     return {
         "exit_code": 0,
@@ -33,7 +40,7 @@ def _fake_result(stdout: str = "ok") -> dict:
 
 
 @pytest.mark.asyncio
-async def test_zap_default_argv():
+async def test_zap_default_argv(reports_dir):
     with patch("kalimcp.tools.zap.run.run", new=AsyncMock(return_value=_fake_result())) as m:
         await zap.baseline_scan(target="https://example.com/")
     argv = m.call_args.args[0]
@@ -43,18 +50,25 @@ async def test_zap_default_argv():
         "-quickurl",
         "https://example.com/",
         "-quickout",
-        "/tmp/kalimcp_zap_report.json",
+        str(reports_dir / "kalimcp_zap_report.json"),
         "-quickprogress",
     ]
+    assert reports_dir.stat().st_mode & 0o777 == 0o700
 
 
 @pytest.mark.asyncio
-async def test_zap_custom_report_path_in_argv():
+@pytest.mark.parametrize("absolute", [False, True])
+async def test_zap_custom_report_path_in_argv(reports_dir, absolute):
+    expected = reports_dir / "acme" / "r.json"
     with patch("kalimcp.tools.zap.run.run", new=AsyncMock(return_value=_fake_result())) as m:
-        await zap.baseline_scan(target="https://example.com/", report_path="/tmp/r.json")
+        await zap.baseline_scan(
+            target="https://example.com/",
+            report_path=str(expected) if absolute else "acme/r.json",
+        )
     argv = m.call_args.args[0]
     assert "-quickurl" in argv and argv[argv.index("-quickurl") + 1] == "https://example.com/"
-    assert "-quickout" in argv and argv[argv.index("-quickout") + 1] == "/tmp/r.json"
+    assert "-quickout" in argv and argv[argv.index("-quickout") + 1] == str(expected)
+    assert expected.parent.is_dir()
 
 
 @pytest.mark.asyncio
@@ -72,6 +86,63 @@ async def test_zap_dash_target_rejected_without_running():
     assert result["exit_code"] == -1
     assert "target" in result["stderr"]
     assert result["parsed"]["alerts"] == []
+
+
+# ---------- report_path containment (#92) ----------
+
+
+async def _assert_report_path_rejected(report_path: str) -> None:
+    with (
+        patch("kalimcp.tools.zap.run.run", new=AsyncMock()) as m,
+        patch("kalimcp.tools.zap._parse_report") as parse,
+    ):
+        result = await zap.baseline_scan(target="https://example.com/", report_path=report_path)
+    m.assert_not_called()  # ZAP would overwrite the file
+    parse.assert_not_called()  # ... and we would read it
+    assert result["exit_code"] == -1
+    assert "report_path" in result["stderr"]
+    assert result["parsed"]["alerts"] == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "report_path",
+    [
+        "/etc/passwd",
+        "../secret.json",
+        "sub/../../secret.json",
+        "../reports-evil/r.json",  # sibling sharing the root's name prefix
+        ".",
+        "-r.json",
+        "r.json\x00",
+    ],
+)
+async def test_zap_report_path_outside_root_rejected(report_path):
+    await _assert_report_path_rejected(report_path)
+
+
+@pytest.mark.asyncio
+async def test_zap_report_path_symlink_escape_rejected(reports_dir, tmp_path):
+    secret = tmp_path / "secret.json"
+    secret.write_text("{}")
+    reports_dir.mkdir()
+    (reports_dir / "file.json").symlink_to(secret)
+    (reports_dir / "dir").symlink_to(tmp_path)
+    await _assert_report_path_rejected("file.json")
+    await _assert_report_path_rejected("dir/secret.json")
+
+
+@pytest.mark.asyncio
+async def test_zap_report_written_by_scan_is_parsed(reports_dir):
+    async def fake_run(argv, **_):
+        with open(argv[argv.index("-quickout") + 1], "w", encoding="utf-8") as fh:
+            json.dump(_ZAP_REPORT_SAMPLE, fh)
+        return _fake_result()
+
+    with patch("kalimcp.tools.zap.run.run", new=fake_run):
+        result = await zap.baseline_scan(target="https://example.com/", report_path="r.json")
+    assert result["parsed"]["alert_count"] == 2
+    assert result["parsed"]["report_path"] == str(reports_dir / "r.json")
 
 
 # ---------- _parse_report ----------

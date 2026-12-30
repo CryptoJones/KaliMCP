@@ -109,6 +109,8 @@ Engagement / loot names flow into filesystem paths.
 **Mitigation:** `_sanitize_name` rejects all-dot names (`..`) so a name
 can't escape the engagements root; file-path tool arguments route
 through `run.validate_file` (existence/type check, one choke point).
+`zap_baseline`'s `report_path`, which is both written and read back, is
+confined to `~/.kalimcp/reports` (#92).
 
 ### T6 — Resource exhaustion / DoS
 
